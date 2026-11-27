@@ -83,6 +83,8 @@ rec {
   home.username = username;
   home.homeDirectory = /Users/${home.username};
 
+  home.packages = [ (pkgs.callPackage ../packages/opengrep.nix { }) ];
+
   home.file = {
     ".emacs.d" = {
       source = mkOutOfStoreSymlink "${config.home.homeDirectory}/${lambdaMachineDir}/ExternalConfigs/ELispMachine";
