@@ -42,11 +42,22 @@ let
 
   # Chosen by benchmark on the iMac (24 en/ko/ja requests): Qwen3-4B-2507
   # picked best (19/24, ~6 s on CPU); EmbeddingGemma ranks commands for it.
+  # Qwen3-30B-A3B did worse there (17/24) and slower (~19 s): its long
+  # shortlist prompts take ~19 tokens/s on CPU against the 4B's ~61.
   llmModels = {
     chat = pkgs.fetchurl {
       name = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
       url = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
       sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597";
+    };
+    # Repairing dictation has short prompts, so the MoE costs no more than the
+    # 4B there (~3B parameters active a token, ~7 tokens/s on the iMac's CPU)
+    # and carries out spoken edits far better: 13/14 en/ko/ja cases against
+    # the 4B's 8/14.  ~19 GB of memory.
+    repair = pkgs.fetchurl {
+      name = "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf";
+      url = "https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf";
+      sha256 = "1l3l8xn91k71bpdah2ycdbdh1ayb1i0180l93nqdzsvxy657p6bc";
     };
     embeddings = pkgs.fetchurl {
       name = "embeddinggemma-300M-Q8_0.gguf";
@@ -139,6 +150,17 @@ in
         type = lib.types.port;
         default = 8180;
       };
+      repair = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Repair dictated text with a larger model than the chat one (~19 GB of memory).";
+        };
+        port = lib.mkOption {
+          type = lib.types.port;
+          default = 8183;
+        };
+      };
     };
     vocabulary = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
@@ -170,6 +192,16 @@ in
         "${llmModels.chat}"
         "--ctx-size"
         "4096"
+      ]
+    );
+
+    launchd.agents.llama-repair = lib.mkIf (cfg.llm.enable && cfg.llm.repair.enable) (
+      llamaAgent "llama-repair" cfg.llm.repair.port [
+        "--model"
+        "${llmModels.repair}"
+        # A paragraph or two in, the same back with edits.
+        "--ctx-size"
+        "8192"
       ]
     );
 
@@ -259,6 +291,9 @@ in
         llm = {
           chat = "http://127.0.0.1:${toString cfg.llm.chatPort}/v1/chat/completions";
           embeddings = "http://127.0.0.1:${toString cfg.llm.embeddingsPort}/v1/embeddings";
+        }
+        // lib.optionalAttrs cfg.llm.repair.enable {
+          repair = "http://127.0.0.1:${toString cfg.llm.repair.port}/v1/chat/completions";
         };
       }
     );
