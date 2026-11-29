@@ -65,6 +65,13 @@ let
       url = "https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf";
       sha256 = "1l3l8xn91k71bpdah2ycdbdh1ayb1i0180l93nqdzsvxy657p6bc";
     };
+    # Small enough for the iMac's 8 GB GPU whole: 17/20 repairs in ~4 s there,
+    # against the 30B's 18/20 in ~10 s on its CPU.
+    repairVulkan = pkgs.fetchurl {
+      name = "Qwen3-8B-Q4_K_M.gguf";
+      url = "https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q4_K_M.gguf";
+      sha256 = "1m4v8hxr7ndm4biyggy7gd4pimdb9l8983a3djfl7clyaax0f0qj";
+    };
     embeddings = pkgs.fetchurl {
       name = "embeddinggemma-300M-Q8_0.gguf";
       url = "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf";
@@ -111,11 +118,18 @@ let
     };
   };
 
-  llamaAgent = name: port: extraArgs: {
+  llamaAgent = name: port: extraArgs: llamaAgentWith pkgs.llama-cpp cfg.useGpu name port extraArgs;
+
+  # Metal can't drive the Intel iMac's AMD GPU, but Vulkan (through MoltenVK)
+  # can: ~42 tokens/s generating against the CPU's ~6, though no faster at
+  # reading a prompt (~50 tokens/s either way).
+  llamaVulkan = pkgs.llama-cpp.override { vulkanSupport = true; };
+
+  llamaAgentWith = package: gpu: name: port: extraArgs: {
     enable = true;
     config = {
       ProgramArguments = [
-        "${pkgs.llama-cpp}/bin/llama-server"
+        "${package}/bin/llama-server"
         "--host"
         "127.0.0.1"
         "--port"
@@ -125,9 +139,8 @@ let
         "--parallel"
         "1"
         "--no-webui"
-        # The Intel iMac's AMD GPU is unusable (see whisper); Apple GPUs are fine.
         "--n-gpu-layers"
-        (if cfg.useGpu then "99" else "0")
+        (if gpu then "99" else "0")
       ]
       ++ extraArgs;
       RunAtLoad = true;
@@ -206,11 +219,17 @@ in
         enable = lib.mkOption {
           type = lib.types.bool;
           default = true;
-          description = "Repair dictated text with a larger model than the chat one (~19 GB of memory).";
+          description = "Repair dictated text with a larger model than the chat one.";
         };
         port = lib.mkOption {
           type = lib.types.port;
           default = 8183;
+        };
+        vulkan = lib.mkOption {
+          type = lib.types.bool;
+          # The Intel iMac: its AMD GPU through Vulkan, with a model that fits it.
+          default = !isAppleSilicon;
+          description = "Run the repair model on a non-Apple GPU through Vulkan, as Qwen3-8B (~5 GB of video memory).";
         };
       };
     };
@@ -248,13 +267,30 @@ in
     );
 
     launchd.agents.llama-repair = lib.mkIf (cfg.llm.enable && cfg.llm.repair.enable) (
-      llamaAgent "llama-repair" cfg.llm.repair.port [
-        "--model"
-        "${llmModels.repair}"
-        # A paragraph or two in, the same back with edits.
-        "--ctx-size"
-        "8192"
-      ]
+      if cfg.llm.repair.vulkan then
+        llamaAgentWith llamaVulkan true "llama-repair" cfg.llm.repair.port [
+          "--model"
+          "${llmModels.repairVulkan}"
+          "--ctx-size"
+          "8192"
+          # Flash attention comes out garbled on the AMD GPU through MoltenVK.
+          "--flash-attn"
+          "off"
+          # Copying each prompt's state back to RAM takes ~9 s through MoltenVK.
+          "--cache-ram"
+          "0"
+          # Qwen3-8B thinks out loud by default; answers here are JSON only.
+          "--chat-template-kwargs"
+          (builtins.toJSON { enable_thinking = false; })
+        ]
+      else
+        llamaAgent "llama-repair" cfg.llm.repair.port [
+          "--model"
+          "${llmModels.repair}"
+          # A paragraph or two in, the same back with edits.
+          "--ctx-size"
+          "8192"
+        ]
     );
 
     launchd.agents.llama-embeddings = lib.mkIf cfg.llm.enable (
