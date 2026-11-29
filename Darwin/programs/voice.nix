@@ -26,13 +26,19 @@ let
   };
 
   # A small model listens to the last few seconds while dictating, for "stop /
-  # pause / resume dictation": ~0.3 s a check on the iMac's CPU with a 5 s
-  # audio context, and Silero VAD so silence and noise transcribe as nothing
-  # rather than as the phrases its prompt primes it with.
+  # pause / resume dictation": ~0.3 s a check on the iMac's CPU.
   listenerModel = pkgs.fetchurl {
     name = "ggml-small-q5_1.bin";
     url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/${modelRev}/ggml-small-q5_1.bin";
     sha256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+  };
+  # Voice hints hear a short command once it's over, so they can wait a bit
+  # longer for a model that tells Korean and Japanese apart better: ~2 s a
+  # command on the iMac's CPU, against the listener's ~1 s.
+  hintsModel = pkgs.fetchurl {
+    name = "ggml-medium-q5_0.bin";
+    url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/${modelRev}/ggml-medium-q5_0.bin";
+    sha256 = "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f";
   };
   vadModel = pkgs.fetchurl {
     name = "ggml-silero-v5.1.2.bin";
@@ -69,6 +75,41 @@ let
   isAppleSilicon = pkgs.stdenv.hostPlatform.isAarch64;
   logDir = "${config.home.homeDirectory}/Library/Logs";
   logFile = "${logDir}/whisper-server.log";
+
+  # A whisper server for short utterances: a short audio context, and Silero
+  # VAD so silence and noise transcribe as nothing rather than as the phrases
+  # its prompt primes it with.
+  shortAgent = name: port: model: threads: {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "${pkgs.whisper-cpp}/bin/whisper-server"
+        "--host"
+        "127.0.0.1"
+        "--port"
+        (toString port)
+        "--model"
+        "${model}"
+        "--threads"
+        (toString threads)
+        "--language"
+        "auto"
+        "--audio-ctx"
+        "256"
+        "--vad"
+        "--vad-model"
+        "${vadModel}"
+        "--public"
+        "/var/empty"
+      ]
+      ++ lib.optional (!cfg.useGpu) "--no-gpu";
+      RunAtLoad = true;
+      KeepAlive = true;
+      ProcessType = "Interactive";
+      StandardOutPath = "${logDir}/${name}.log";
+      StandardErrorPath = "${logDir}/${name}.log";
+    };
+  };
 
   llamaAgent = name: port: extraArgs: {
     enable = true;
@@ -134,6 +175,17 @@ in
       port = lib.mkOption {
         type = lib.types.port;
         default = 8181;
+      };
+    };
+    hints = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Hear voice hints' commands with a larger model than the listener.";
+      };
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 8182;
       };
     };
     llm = {
@@ -247,37 +299,13 @@ in
       };
     };
 
-    launchd.agents.whisper-listener = lib.mkIf cfg.listener.enable {
-      enable = true;
-      config = {
-        ProgramArguments = [
-          "${pkgs.whisper-cpp}/bin/whisper-server"
-          "--host"
-          "127.0.0.1"
-          "--port"
-          (toString cfg.listener.port)
-          "--model"
-          "${listenerModel}"
-          "--threads"
-          "4"
-          "--language"
-          "auto"
-          "--audio-ctx"
-          "256"
-          "--vad"
-          "--vad-model"
-          "${vadModel}"
-          "--public"
-          "/var/empty"
-        ]
-        ++ lib.optional (!cfg.useGpu) "--no-gpu";
-        RunAtLoad = true;
-        KeepAlive = true;
-        ProcessType = "Interactive";
-        StandardOutPath = "${logDir}/whisper-listener.log";
-        StandardErrorPath = "${logDir}/whisper-listener.log";
-      };
-    };
+    launchd.agents.whisper-listener = lib.mkIf cfg.listener.enable (
+      shortAgent "whisper-listener" cfg.listener.port listenerModel 4
+    );
+
+    launchd.agents.whisper-hints = lib.mkIf cfg.hints.enable (
+      shortAgent "whisper-hints" cfg.hints.port hintsModel cfg.threads
+    );
 
     xdg.configFile."voice/config.json".text = builtins.toJSON (
       {
@@ -286,6 +314,9 @@ in
       }
       // lib.optionalAttrs cfg.listener.enable {
         listener = "http://127.0.0.1:${toString cfg.listener.port}/inference";
+      }
+      // lib.optionalAttrs cfg.hints.enable {
+        hints = "http://127.0.0.1:${toString cfg.hints.port}/inference";
       }
       // lib.optionalAttrs cfg.llm.enable {
         llm = {
