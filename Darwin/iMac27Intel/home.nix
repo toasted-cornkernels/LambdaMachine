@@ -83,6 +83,7 @@ rec {
 
     ../programs/zsh.nix
     ../programs/voice.nix
+    ../programs/assistant.nix
   ];
 
   home.username = username;
