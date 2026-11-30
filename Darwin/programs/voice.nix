@@ -46,31 +46,36 @@ let
     sha256 = "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf";
   };
 
-  # Chosen by benchmark on the iMac (24 en/ko/ja requests): Qwen3-4B-2507
-  # picked best (19/24, ~6 s on CPU); EmbeddingGemma ranks commands for it.
-  # Qwen3-30B-A3B did worse there (17/24) and slower (~19 s): its long
-  # shortlist prompts take ~19 tokens/s on CPU against the 4B's ~61.
+  # US-developed models only.  Chosen by benchmark on the iMac: 24 en/ko/ja
+  # requests to map to commands, 20 dictations to repair.
+  #
+  # Commands: Gemma 4 E4B picked as well as Qwen3-4B did (20/24), ~1.3x
+  # slower (~13 s a request uncached on CPU, ~47 tokens/s reading the long
+  # shortlist prompts).  Granite 4.2 3B (14/24) keeps thinking even when told
+  # not to; Nemotron 3 Nano 4B scored 18/24, slower.  EmbeddingGemma ranks
+  # the commands for it.
   llmModels = {
     chat = pkgs.fetchurl {
-      name = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
-      url = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
-      sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597";
+      name = "gemma-4-E4B-it-Q4_K_M.gguf";
+      url = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf";
+      sha256 = "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87";
     };
-    # Repairing dictation has short prompts, so the MoE costs no more than the
-    # 4B there (~3B parameters active a token, ~7 tokens/s on the iMac's CPU)
-    # and carries out spoken edits far better: 13/14 en/ko/ja cases against
-    # the 4B's 8/14.  ~19 GB of memory.
+    # Apple Silicon: the MoE (~4B parameters active a token) carries out
+    # spoken edits best, 17/20 (Qwen3-30B-A3B: 18/20).  ~17 GB of memory.
+    # gpt-oss-20b scored 13/20 and has to reason first.
     repair = pkgs.fetchurl {
-      name = "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf";
-      url = "https://huggingface.co/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/eea7b2be5805a5f151f8847ede8e5f9a9284bf77/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf";
-      sha256 = "1l3l8xn91k71bpdah2ycdbdh1ayb1i0180l93nqdzsvxy657p6bc";
+      name = "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf";
+      url = "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf";
+      sha256 = "ef728c8e0c337fd1067b947af006e38a9ef2419e56feced4fd29b4bf0636e30c";
     };
-    # Small enough for the iMac's 8 GB GPU whole: 17/20 repairs in ~4 s there,
-    # against the 30B's 18/20 in ~10 s on its CPU.
+    # The iMac's 8 GB GPU holds this whole (6.4 GB): 15/20 repairs in ~13 s.
+    # Gemma 4 E4B there is faster (~4 s) but worse (13/20), Granite 4.2 8B
+    # 14/20 in ~6 s, failing Korean and Japanese edits; the 26B above, split
+    # with the CPU, 17/20 in ~17 s.  (Qwen3-8B was 17/20 in ~4 s.)
     repairVulkan = pkgs.fetchurl {
-      name = "Qwen3-8B-Q4_K_M.gguf";
-      url = "https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q4_K_M.gguf";
-      sha256 = "1m4v8hxr7ndm4biyggy7gd4pimdb9l8983a3djfl7clyaax0f0qj";
+      name = "gemma-4-12b-it-IQ4_XS.gguf";
+      url = "https://huggingface.co/unsloth/gemma-4-12B-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-IQ4_XS.gguf";
+      sha256 = "b0037d0e0de0290177045ca214b2a0fb1079d18bde57842b3ca32f5b0cd76774";
     };
     embeddings = pkgs.fetchurl {
       name = "embeddinggemma-300M-Q8_0.gguf";
@@ -119,6 +124,12 @@ let
   };
 
   llamaAgent = name: port: extraArgs: llamaAgentWith pkgs.llama-cpp cfg.useGpu name port extraArgs;
+
+  # Gemma 4 thinks out loud by default; answers here are JSON only.
+  noThinking = [
+    "--chat-template-kwargs"
+    (builtins.toJSON { enable_thinking = false; })
+  ];
 
   # Metal can't drive the Intel iMac's AMD GPU, but Vulkan (through MoltenVK)
   # can: ~42 tokens/s generating against the CPU's ~6, though no faster at
@@ -229,7 +240,7 @@ in
           type = lib.types.bool;
           # The Intel iMac: its AMD GPU through Vulkan, with a model that fits it.
           default = !isAppleSilicon;
-          description = "Run the repair model on a non-Apple GPU through Vulkan, as Qwen3-8B (~5 GB of video memory).";
+          description = "Run the repair model on a non-Apple GPU through Vulkan, as Gemma 4 12B (~7 GB of video memory).";
         };
       };
     };
@@ -258,39 +269,45 @@ in
     home.packages = [ pkgs.whisper-cpp ];
 
     launchd.agents.llama-chat = lib.mkIf cfg.llm.enable (
-      llamaAgent "llama-chat" cfg.llm.chatPort [
-        "--model"
-        "${llmModels.chat}"
-        "--ctx-size"
-        "4096"
-      ]
+      llamaAgent "llama-chat" cfg.llm.chatPort (
+        [
+          "--model"
+          "${llmModels.chat}"
+          "--ctx-size"
+          "4096"
+        ]
+        ++ noThinking
+      )
     );
 
     launchd.agents.llama-repair = lib.mkIf (cfg.llm.enable && cfg.llm.repair.enable) (
       if cfg.llm.repair.vulkan then
-        llamaAgentWith llamaVulkan true "llama-repair" cfg.llm.repair.port [
-          "--model"
-          "${llmModels.repairVulkan}"
-          "--ctx-size"
-          "8192"
-          # Flash attention comes out garbled on the AMD GPU through MoltenVK.
-          "--flash-attn"
-          "off"
-          # Copying each prompt's state back to RAM takes ~9 s through MoltenVK.
-          "--cache-ram"
-          "0"
-          # Qwen3-8B thinks out loud by default; answers here are JSON only.
-          "--chat-template-kwargs"
-          (builtins.toJSON { enable_thinking = false; })
-        ]
+        llamaAgentWith llamaVulkan true "llama-repair" cfg.llm.repair.port (
+          [
+            "--model"
+            "${llmModels.repairVulkan}"
+            "--ctx-size"
+            "8192"
+            # Flash attention comes out garbled on the AMD GPU through MoltenVK.
+            "--flash-attn"
+            "off"
+            # Copying each prompt's state back to RAM takes ~9 s through MoltenVK.
+            "--cache-ram"
+            "0"
+          ]
+          ++ noThinking
+        )
       else
-        llamaAgent "llama-repair" cfg.llm.repair.port [
-          "--model"
-          "${llmModels.repair}"
-          # A paragraph or two in, the same back with edits.
-          "--ctx-size"
-          "8192"
-        ]
+        llamaAgent "llama-repair" cfg.llm.repair.port (
+          [
+            "--model"
+            "${llmModels.repair}"
+            # A paragraph or two in, the same back with edits.
+            "--ctx-size"
+            "8192"
+          ]
+          ++ noThinking
+        )
     );
 
     launchd.agents.llama-embeddings = lib.mkIf cfg.llm.enable (
