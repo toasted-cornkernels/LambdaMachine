@@ -54,7 +54,7 @@ let
   # shortlist prompts).  Granite 4.2 3B (14/24) keeps thinking even when told
   # not to; Nemotron 3 Nano 4B scored 18/24, slower.  EmbeddingGemma ranks
   # the commands for it.
-  llmModels = {
+  llmModels = rec {
     chat = pkgs.fetchurl {
       name = "gemma-4-E4B-it-Q4_K_M.gguf";
       url = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf";
@@ -68,15 +68,12 @@ let
       url = "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf";
       sha256 = "ef728c8e0c337fd1067b947af006e38a9ef2419e56feced4fd29b4bf0636e30c";
     };
-    # The iMac's 8 GB GPU holds this whole (6.4 GB): 15/20 repairs in ~13 s.
-    # Gemma 4 E4B there is faster (~4 s) but worse (13/20), Granite 4.2 8B
-    # 14/20 in ~6 s, failing Korean and Japanese edits; the 26B above, split
-    # with the CPU, 17/20 in ~17 s.  (Qwen3-8B was 17/20 in ~4 s.)
-    repairVulkan = pkgs.fetchurl {
-      name = "gemma-4-12b-it-IQ4_XS.gguf";
-      url = "https://huggingface.co/unsloth/gemma-4-12B-it-GGUF/resolve/fc034cfff751157913579611efad8462ac1be606/gemma-4-12b-it-IQ4_XS.gguf";
-      sha256 = "b0037d0e0de0290177045ca214b2a0fb1079d18bde57842b3ca32f5b0cd76774";
-    };
+    # On the iMac's GPU, the chat model's own file: 13/20 repairs in ~2-4 s.
+    # Gemma 4 12B scored 15/20 but read prompts at ~12 tokens/s there, and
+    # restoring its sliding-window cache between requests took 5-25 s more;
+    # Granite 4.2 8B 14/20, failing Korean and Japanese edits.  (Qwen3-8B:
+    # 17/20 in ~4 s.)
+    repairVulkan = chat;
     embeddings = pkgs.fetchurl {
       name = "embeddinggemma-300M-Q8_0.gguf";
       url = "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf";
@@ -240,7 +237,7 @@ in
           type = lib.types.bool;
           # The Intel iMac: its AMD GPU through Vulkan, with a model that fits it.
           default = !isAppleSilicon;
-          description = "Run the repair model on a non-Apple GPU through Vulkan, as Gemma 4 12B (~7 GB of video memory).";
+          description = "Run the repair model on a non-Apple GPU through Vulkan, as Gemma 4 E4B (~5 GB of video memory).";
         };
       };
     };
