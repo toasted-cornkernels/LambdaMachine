@@ -19,6 +19,7 @@ rec {
     ../../Common/modules/zsh.nix
     ../../Common/modules/starship.nix
     ../../Common/modules/emacs-treesitter.nix
+    ../modules/emacs-pdf-tools.nix
     ../../Common/modules/neovim-treesitter.nix
     ../../Common/modules/copilot-cli.nix
     ../../Common/modules/vscode.nix

@@ -35,6 +35,7 @@ rec {
     ../../Common/modules/zsh.nix
     ../../Common/modules/starship.nix
     ../../Common/modules/emacs-treesitter.nix
+    ../modules/emacs-pdf-tools.nix
     ../../Common/modules/neovim-treesitter.nix
 
     ../../Common/packages/PL/Go.nix
