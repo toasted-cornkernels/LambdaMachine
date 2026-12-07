@@ -1,5 +1,19 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 let
+  # Used as Ghostty's `command`: reattach to the first detached session (e.g.
+  # one orphaned by an accidental Cmd+Q), otherwise start a fresh session so
+  # that each Ghostty tab/split gets its own session instead of mirroring one.
+  tmux-ghostty = pkgs.writeShellScriptBin "tmux-ghostty" ''
+    tmux=${config.programs.tmux.package}/bin/tmux
+    "$tmux" start-server
+    session=$("$tmux" list-sessions -F '#{session_attached} #{session_name}' 2>/dev/null \
+      | ${pkgs.gawk}/bin/awk '$1 == 0 { sub(/^[0-9]+ /, ""); print; exit }')
+    if [ -n "$session" ]; then
+      exec "$tmux" attach-session -t "=$session"
+    fi
+    exec "$tmux" new-session
+  '';
+
   tmux-themepack = pkgs.tmuxPlugins.mkTmuxPlugin {
     pluginName = "tmux-themepack";
     version = "unstable-2024-03-24";
@@ -12,6 +26,8 @@ let
   };
 
 in {
+  home.packages = [ tmux-ghostty ];
+
   programs.tmux = {
     enable = true;
     sensibleOnTop = true;
@@ -33,10 +49,18 @@ in {
         '';
       }
       {
+        # continuum is a no-op without resurrect loaded before it
+        plugin = tmuxPlugins.resurrect;
+        extraConfig = ''
+          set -g @resurrect-capture-pane-contents 'on'
+        '';
+      }
+      {
         plugin = tmuxPlugins.continuum;
         extraConfig = ''
           set -g @continuum-restore 'on'
-          set -g @continuum-boot 'on'
+          # Ghostty launches tmux itself; 'on' would open Terminal.app at login
+          set -g @continuum-boot 'off'
           set -g @continuum-save-interval '10'
         '';
       }
@@ -65,6 +89,11 @@ in {
       setw -g monitor-activity on
 
       set-option -g renumber-windows on
+
+      # Ghostty: truecolor, OSC 52 clipboard, and passthrough (e.g. images)
+      set -as terminal-features ",xterm-ghostty:RGB:clipboard"
+      set -g set-clipboard on
+      set -g allow-passthrough on
 
       bind-key ";" split-window -h -c "#{pane_current_path}"
       bind-key "\'" split-window -v -c "#{pane_current_path}"
