@@ -38,7 +38,6 @@
       "chatgpt"
       "crossover"
       "firefox"
-      "fliqlo"
       "ghostty"
       "hammerspoon"
       "hhkb-studio"

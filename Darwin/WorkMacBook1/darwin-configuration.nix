@@ -32,7 +32,6 @@
       "appcleaner"
       "betterdisplay"
       "drawio"
-      "fliqlo"
       "ghostty"
       "github-copilot-app"
       "hammerspoon"

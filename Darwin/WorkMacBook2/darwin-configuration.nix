@@ -27,7 +27,6 @@
     ];
     casks = [
       "betterdisplay"
-      "fliqlo"
       "ghostty"
       "hammerspoon"
       "macvim-app"
