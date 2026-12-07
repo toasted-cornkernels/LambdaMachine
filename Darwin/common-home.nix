@@ -8,7 +8,7 @@
     };
   };
 
-  imports = [ ./programs/zsh.nix ];
+  imports = [ ./programs/zsh.nix ./programs/fliqlo.nix ];
 
   home.stateVersion = "26.05";
 
