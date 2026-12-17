@@ -30,7 +30,6 @@
       "ghostty"
       "hammerspoon"
       "macvim-app"
-      "visual-studio-code"
     ];
     masApps = { };
   };
