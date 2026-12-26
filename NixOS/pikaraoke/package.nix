@@ -29,6 +29,8 @@ python.buildPythonApplication rec {
     hash = "sha256-txcmtNx7Lr6vC6ahU0W5Msxok5oILU+jLB3PRv0JG48=";
   };
 
+  patches = [ ./socketio-loopback-origins.patch ];
+
   # yt-dlp breaks whenever YouTube changes, so it is invoked as a separate
   # executable that can be swapped for a newer one with `.override { yt-dlp = ...; }`
   # instead of being frozen into this Python environment.

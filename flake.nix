@@ -181,7 +181,13 @@
       };
       nixosModules.pikaraoke = ./NixOS/pikaraoke/module.nix;
       packages = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" ] (system: {
-        pikaraoke = nixpkgs.legacyPackages.${system}.callPackage ./NixOS/pikaraoke/package.nix { };
+        pikaraoke =
+          let
+            pkgs = nixpkgs.legacyPackages.${system};
+          in
+          pkgs.callPackage ./NixOS/pikaraoke/package.nix {
+            yt-dlp = pkgs.callPackage ./NixOS/pikaraoke/yt-dlp.nix { };
+          };
       });
       homeConfigurations = {
         CheapChromeBook = home-manager.lib.homeManagerConfiguration {

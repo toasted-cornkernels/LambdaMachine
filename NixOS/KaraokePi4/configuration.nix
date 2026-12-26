@@ -24,6 +24,13 @@
     kiosk.enable = true;
     # Shown on the splash screen; easier to type than the Pi's IP address.
     url = "http://karaokepi4.local:5555";
+    songs = [
+      {
+        title = "Jamie Paige - BIRDBRAIN";
+        # Autastic Karaoke's off-vocal version.
+        youtubeId = "QCO-vmqdFE0";
+      }
+    ];
   };
 
   networking = {

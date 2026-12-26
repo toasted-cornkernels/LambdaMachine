@@ -95,8 +95,10 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ./package.nix { };
-      defaultText = lib.literalExpression "pkgs.callPackage ./package.nix { }";
+      default = pkgs.callPackage ./package.nix { yt-dlp = pkgs.callPackage ./yt-dlp.nix { }; };
+      defaultText = lib.literalExpression ''
+        pkgs.callPackage ./package.nix { yt-dlp = pkgs.callPackage ./yt-dlp.nix { }; }
+      '';
       example = lib.literalExpression ''
         pkgs.callPackage ./package.nix { inherit (pkgs-unstable) yt-dlp; }
       '';
