@@ -173,6 +173,16 @@
           modules = [ ./Android/configuration.nix ];
         };
       };
+      nixosConfigurations = {
+        KaraokePi4 = nixpkgs.lib.nixosSystem {
+          system = "aarch64-linux";
+          modules = [ ./NixOS/KaraokePi4/configuration.nix ];
+        };
+      };
+      nixosModules.pikaraoke = ./NixOS/pikaraoke/module.nix;
+      packages = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" ] (system: {
+        pikaraoke = nixpkgs.legacyPackages.${system}.callPackage ./NixOS/pikaraoke/package.nix { };
+      });
       homeConfigurations = {
         CheapChromeBook = home-manager.lib.homeManagerConfiguration {
           pkgs = nixpkgs.legacyPackages."x86_64-linux";
