@@ -10,6 +10,6 @@
         luarocks
       ]))
     stylua
+    fnlfmt
   ];
 }
-
