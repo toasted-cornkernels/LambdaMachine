@@ -62,6 +62,32 @@ let
       )
     }
   '';
+
+  # Asks the running server to download each declared song it does not have
+  # yet, so files are named and indexed exactly as for a download from the UI.
+  syncSongs = pkgs.writeShellScript "pikaraoke-sync-songs" ''
+    set -euo pipefail
+    base=http://127.0.0.1:${toString cfg.port}
+    until ${lib.getExe pkgs.curl} --silent --fail --output /dev/null "$base/"; do
+      sleep 2
+    done
+    ${lib.concatMapStrings (song: ''
+      if [ -n "$(${lib.getExe' pkgs.findutils "find"} ${lib.escapeShellArg cfg.songsDir} \
+           -name ${lib.escapeShellArg "*---${song.youtubeId}.*"} \
+           ! -name '*.part' ! -name '*.ytdl' -print -quit)" ]; then
+        echo ${lib.escapeShellArg "Already have ${song.title}"}
+      else
+        echo ${lib.escapeShellArg "Downloading ${song.title}"}
+        ${lib.getExe pkgs.jq} -n \
+          --arg url ${lib.escapeShellArg "https://www.youtube.com/watch?v=${song.youtubeId}"} \
+          --arg title ${lib.escapeShellArg song.title} \
+          '{song_url: $url, song_title: $title, song_added_by: "Pikaraoke"}' |
+          ${lib.getExe pkgs.curl} --silent --show-error --fail \
+            --header 'Content-Type: application/json' --data @- "$base/download"
+        echo
+      fi
+    '') cfg.songs}
+  '';
 in
 {
   options.services.pikaraoke = {
@@ -112,6 +138,31 @@ in
       defaultText = lib.literalExpression ''"''${config.services.pikaraoke.dataDir}/songs"'';
       example = "/mnt/usb/karaoke";
       description = "Where downloaded and uploaded songs are stored and scanned from.";
+    };
+
+    songs = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            title = lib.mkOption {
+              type = lib.types.str;
+              example = "Jamie Paige - BIRDBRAIN";
+              description = "Title shown while the song downloads.";
+            };
+            youtubeId = lib.mkOption {
+              type = lib.types.strMatching "[A-Za-z0-9_-]{11}";
+              example = "QCO-vmqdFE0";
+              description = "ID of the YouTube video, the `v=` part of its URL.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = ''
+        Songs the library should always contain. Missing ones are downloaded
+        by the server at boot and after each rebuild. Removing a song here
+        does not delete it from the library.
+      '';
     };
 
     port = lib.mkOption {
@@ -246,6 +297,21 @@ in
         };
 
         networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
+
+        systemd.services.pikaraoke-songs = lib.mkIf (cfg.songs != [ ]) {
+          description = "Download PiKaraoke's declared songs";
+          wantedBy = [ "multi-user.target" ];
+          wants = [ "pikaraoke.service" ];
+          after = [ "pikaraoke.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            # Stays active, so a rebuild that changes the song list reruns it.
+            RemainAfterExit = true;
+            ExecStart = syncSongs;
+            User = cfg.user;
+            Group = cfg.group;
+          };
+        };
 
         security.polkit = lib.mkIf cfg.allowPowerControl {
           enable = true;
