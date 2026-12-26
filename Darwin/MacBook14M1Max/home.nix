@@ -23,6 +23,7 @@ rec {
     ../../Common/modules/neovim-treesitter.nix
     ../../Common/modules/copilot-cli.nix
     ../../Common/modules/vscode.nix
+    ../modules/pikaraoke.nix
 
     ../../Common/packages/Fun/Games.nix
     ../../Common/packages/Fun/Stream.nix
@@ -88,6 +89,19 @@ rec {
     ../programs/zsh.nix
     ../programs/voice.nix
   ];
+
+  # Sing in Safari at http://127.0.0.1:5555/splash; phones queue songs from
+  # the QR code on it.
+  services.pikaraoke = {
+    enable = true;
+    songs = [
+      {
+        title = "Jamie Paige - BIRDBRAIN";
+        # Autastic Karaoke's off-vocal version.
+        youtubeId = "QCO-vmqdFE0";
+      }
+    ];
+  };
 
   home.username = username;
   home.homeDirectory = /Users/${home.username};
