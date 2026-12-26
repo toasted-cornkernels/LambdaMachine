@@ -7,6 +7,7 @@
 
 let
   cfg = config.services.pikaraoke;
+  pkgDir = ../../Common/packages/pikaraoke;
 
   splashUrl = "http://127.0.0.1:${toString cfg.port}/splash";
 
@@ -95,12 +96,18 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ./package.nix { yt-dlp = pkgs.callPackage ./yt-dlp.nix { }; };
+      default = pkgs.callPackage (pkgDir + "/package.nix") {
+        yt-dlp = pkgs.callPackage (pkgDir + "/yt-dlp.nix") { };
+      };
       defaultText = lib.literalExpression ''
-        pkgs.callPackage ./package.nix { yt-dlp = pkgs.callPackage ./yt-dlp.nix { }; }
+        pkgs.callPackage ./Common/packages/pikaraoke/package.nix {
+          yt-dlp = pkgs.callPackage ./Common/packages/pikaraoke/yt-dlp.nix { };
+        }
       '';
       example = lib.literalExpression ''
-        pkgs.callPackage ./package.nix { inherit (pkgs-unstable) yt-dlp; }
+        pkgs.callPackage ./Common/packages/pikaraoke/package.nix {
+          inherit (pkgs-unstable) yt-dlp;
+        }
       '';
       description = ''
         PiKaraoke package. YouTube regularly breaks older yt-dlp releases, so

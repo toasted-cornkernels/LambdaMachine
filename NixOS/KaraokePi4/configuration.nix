@@ -14,7 +14,7 @@
 {
   imports = [
     "${modulesPath}/installer/sd-card/sd-image-aarch64.nix"
-    ../pikaraoke/module.nix
+    ../modules/pikaraoke.nix
   ];
 
   services.pikaraoke = {

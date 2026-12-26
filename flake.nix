@@ -179,14 +179,14 @@
           modules = [ ./NixOS/KaraokePi4/configuration.nix ];
         };
       };
-      nixosModules.pikaraoke = ./NixOS/pikaraoke/module.nix;
+      nixosModules.pikaraoke = ./NixOS/modules/pikaraoke.nix;
       packages = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" ] (system: {
         pikaraoke =
           let
             pkgs = nixpkgs.legacyPackages.${system};
           in
-          pkgs.callPackage ./NixOS/pikaraoke/package.nix {
-            yt-dlp = pkgs.callPackage ./NixOS/pikaraoke/yt-dlp.nix { };
+          pkgs.callPackage ./Common/packages/pikaraoke/package.nix {
+            yt-dlp = pkgs.callPackage ./Common/packages/pikaraoke/yt-dlp.nix { };
           };
       });
       homeConfigurations = {
