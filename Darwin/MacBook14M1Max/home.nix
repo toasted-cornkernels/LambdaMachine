@@ -90,10 +90,11 @@ rec {
     ../programs/voice.nix
   ];
 
-  # Sing in Safari at http://127.0.0.1:5555/splash; phones queue songs from
+  # Sing in Safari at http://127.0.0.1:8555/splash; phones queue songs from
   # the QR code on it.
   services.pikaraoke = {
     enable = true;
+    port = 8555;
     songs = [
       {
         title = "Jamie Paige - BIRDBRAIN";
