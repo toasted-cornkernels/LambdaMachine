@@ -1,6 +1,8 @@
 { pkgs, config, ... }:
 
 {
+  imports = [ ./modules/symbolic-hotkeys.nix ];
+
   environment = {
     systemPackages = [ pkgs.home-manager ];
     systemPath = [ "$HOME/.cargo/bin" ];
